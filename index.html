@@ -23,7 +23,7 @@ textarea{width:min(90vw,480px);height:80px}label{display:block;margin:8px}#out i
 </section>
 
 <section id="recv">
-<button onclick="startRecv()">Start camera</button>
+<button onclick="startRecv()">Start camera</button><button class="alt" onclick="stopRecv()">Stop camera</button>
 <p id="rinfo">Point the camera at the sender's animated QR.</p>
 <div id="bar"><div id="fill"></div></div><canvas id="evoR" class="evo" width="480" height="140"></canvas>
 <video id="cam" playsinline muted></video><canvas id="cv" hidden></canvas>
@@ -32,7 +32,7 @@ textarea{width:min(90vw,480px);height:80px}label{display:block;margin:8px}#out i
 
 <script>
 const $=id=>document.getElementById(id);
-function tab(t){for(const s of['send','recv'])$(s).classList.toggle('on',s===t)}
+function tab(t){if(t!=='recv')stopRecv();for(const s of['send','recv'])$(s).classList.toggle('on',s===t)}
 
 // ---------- EVOLUTION ANIMATION ----------
 const STAGES=['Ape','Australopithecus','Homo habilis','Homo erectus','Homo sapiens'];
@@ -107,16 +107,21 @@ async function startSend(){
   const meta=new TextEncoder().encode(JSON.stringify({name,type,len:bytes.length,crc:crc32(bytes)}));
   const L=4+meta.length+bytes.length,payload=new Uint8Array(L);
   new DataView(payload.buffer).setUint32(0,meta.length);payload.set(meta,4);payload.set(bytes,4+meta.length);
-  const S=Math.floor(+$('chunk').value*3/4),K=Math.ceil(L/S),cdf=soliton(K);
+  const iconInit=$('icon').checked,maxChunk=iconInit?1150:1500;
+  const chunk=Math.max(100,Math.min(maxChunk,Math.round(+$('chunk').value||300)));$('chunk').value=chunk;
+  const fps=Math.max(1,Math.min(30,+$('fps').value||8));$('fps').value=fps;
+  const S=Math.floor(chunk*3/4),K=Math.ceil(L/S),cdf=soliton(K);
   const blocks=[];for(let i=0;i<K;i++){const b=new Uint8Array(S);b.set(payload.subarray(i*S,(i+1)*S));blocks.push(b);}
-  const id=Math.random().toString(36).slice(2,7),fps=+$('fps').value;
+  const id=Math.random().toString(36).slice(2,7);
   $('sinfo').textContent=`${name} · ${bytes.length} bytes · ${K} source blocks · needs ~${Math.ceil(K*1.15)} frames (~${(K*1.15/fps).toFixed(1)}s)`;
   let seed=1;
   timer=setInterval(()=>{
     // first K frames are plain blocks (fast start), then endless random mixes
     const set=seed<=K?[seed-1]:blockSet(seed,K,cdf),out=new Uint8Array(S);
     for(const j of set){const b=blocks[j];for(let k=0;k<S;k++)out[k]^=b[k];}
-    const icon=$('icon').checked,q=qrcode(0,icon?'H':'L');q.addData(`QB2|${id}|${K}|${L}|${S}|${seed}|${b64e(out)}`);q.make();
+    const icon=$('icon').checked,q=qrcode(0,icon?'H':'L');
+    try{q.addData(`QB2|${id}|${K}|${L}|${S}|${seed}|${b64e(out)}`);q.make();}
+    catch(e){stopSend();$('sinfo').textContent='Chunk size exceeds QR capacity (try lowering chunk size or turning off the center icon).';return;}
     const P=Math.ceil(K*1.3),t=((seed-1)%P)/(P-1||1);
     drawQR(q,icon,t,seed/6);drawEvo($('evoS'),t,seed/6);seed++;
   },1000/fps);
@@ -124,9 +129,16 @@ async function startSend(){
 function stopSend(){clearInterval(timer);timer=null;}
 
 // ---------- RECEIVER ----------
-let D,done=false,fid=null,seen;
+let D,done=false,fid=null,seen,stream=null,rafId=null,lastUrl=null;
 function reset(id,K,L,S){fid=id;D={K,L,S,cdf:soliton(K),known:new Array(K),nk:0,pend:[]};seen=new Set();}
+function stopRecv(){
+  done=true;
+  if(rafId!==null){cancelAnimationFrame(rafId);rafId=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  const v=$('cam');if(v&&v.srcObject)v.srcObject=null;
+}
 function addEq(set,data){
+  if(data.length!==D.S)return;
   set=new Set(set);
   for(const j of [...set])if(D.known[j]){xor(data,D.known[j]);set.delete(j);}
   if(set.size===0)return;
@@ -138,43 +150,79 @@ function addEq(set,data){
 }
 function xor(a,b){for(let i=0;i<a.length;i++)a[i]^=b[i];}
 async function startRecv(){
-  done=false;fid=null;$('out').innerHTML='';$('fill').style.width='0';
+  stopRecv();
+  done=false;fid=null;$('out').textContent='';$('fill').style.width='0';
   let s;
   try{ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera API not available here');
     s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
-  }catch(e){$('rinfo').innerHTML='Camera could not start ('+e.name+': '+e.message+').<br>Open this page directly in Safari or Chrome, not inside an in-app viewer, and allow camera access.';return;}
+  }catch(e){$('rinfo').textContent='Camera could not start ('+e.name+': '+e.message+'). Open this page directly in Safari or Chrome, not inside an in-app viewer, and allow camera access.';return;}
+  if(done){s.getTracks().forEach(t=>t.stop());return;}
+  stream=s;
   const v=$('cam');v.srcObject=s;await v.play();
   const cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
   (function loop(){
-    if(done){s.getTracks().forEach(t=>t.stop());return;}
+    if(done){stopRecv();return;}
     if(v.readyState>=2){
       cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
       const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
       if(r&&r.data.startsWith('QB2|')){
-        const [_,id,K,L,S,seed,b]=r.data.split('|');
-        if(fid!==id)reset(id,+K,+L,+S);
-        if(!seen.has(seed)){seen.add(seed);
-          addEq(+seed<=D.K?[+seed-1]:blockSet(+seed,D.K,D.cdf),b64d(b));
-          $('fill').style.width=(100*D.nk/D.K)+'%';drawEvo($('evoR'),D.nk/D.K,seen.size/6);
-          $('rinfo').textContent=`Decoded ${D.nk} / ${D.K} blocks · ${seen.size} frames captured`;
-          if(D.nk===D.K)finish();}
+        const parts=r.data.split('|');
+        if(parts.length===7){
+          const [_,id,K,L,S,seed,b]=parts,kNum=+K,lNum=+L,sNum=+S,seedNum=+seed;
+          if(kNum>0&&lNum>0&&sNum>0&&seedNum>0){
+            if(fid!==id)reset(id,kNum,lNum,sNum);
+            if(!seen.has(seed)){
+              try{
+                const dec=b64d(b);
+                if(dec.length===D.S){
+                  seen.add(seed);
+                  addEq(seedNum<=D.K?[seedNum-1]:blockSet(seedNum,D.K,D.cdf),dec);
+                  $('fill').style.width=(100*D.nk/D.K)+'%';drawEvo($('evoR'),D.nk/D.K,seen.size/6);
+                  $('rinfo').textContent=`Decoded ${D.nk} / ${D.K} blocks · ${seen.size} frames captured`;
+                  if(D.nk===D.K){finish();return;}
+                }
+              }catch(_){}
+            }
+          }
+        }
       }
     }
-    requestAnimationFrame(loop);
+    rafId=requestAnimationFrame(loop);
   })();
 }
 function finish(){
-  done=true;
-  const p=new Uint8Array(D.K*D.S);D.known.forEach((b,i)=>p.set(b,i*D.S));
-  const ml=new DataView(p.buffer).getUint32(0),meta=JSON.parse(new TextDecoder().decode(p.subarray(4,4+ml)));
-  const bytes=p.slice(4+ml,4+ml+meta.len),ok=crc32(bytes)===meta.crc;
-  const url=URL.createObjectURL(new Blob([bytes],{type:meta.type}));
-  let html=`<p>${ok?'Checksum OK':'Checksum mismatch'} — ${meta.name} (${meta.len} bytes)</p>`;
-  if(meta.type.startsWith('text'))html+=`<pre style="white-space:pre-wrap;text-align:left;background:#222;padding:10px">${new TextDecoder().decode(bytes).replace(/</g,'&lt;')}</pre>`;
-  else if(meta.type.startsWith('image'))html+=`<img src="${url}">`;
-  else if(meta.type.startsWith('video'))html+=`<video src="${url}" controls></video>`;
-  html+=`<p><a style="color:#6f6" href="${url}" download="${meta.name}">Save file</a></p>`;
-  $('out').innerHTML=html;$('rinfo').textContent='Transfer complete';
+  stopRecv();
+  const out=$('out');out.textContent='';
+  try{
+    const p=new Uint8Array(D.K*D.S);D.known.forEach((b,i)=>p.set(b,i*D.S));
+    const ml=new DataView(p.buffer).getUint32(0);
+    if(4+ml>p.length)throw new Error('Invalid metadata length');
+    const meta=JSON.parse(new TextDecoder().decode(p.subarray(4,4+ml)));
+    const name=typeof meta.name==='string'&&meta.name?meta.name:'download';
+    const type=typeof meta.type==='string'?meta.type:'application/octet-stream';
+    const bytes=p.slice(4+ml,4+ml+meta.len),ok=crc32(bytes)===meta.crc;
+    if(lastUrl)URL.revokeObjectURL(lastUrl);
+    const url=lastUrl=URL.createObjectURL(new Blob([bytes],{type}));
+    const status=document.createElement('p');
+    status.textContent=`${ok?'Checksum OK':'Checksum mismatch'} — ${name} (${meta.len} bytes)`;
+    out.appendChild(status);
+    if(type.startsWith('text')){
+      const pre=document.createElement('pre');
+      pre.style.cssText='white-space:pre-wrap;text-align:left;background:#222;padding:10px';
+      pre.textContent=new TextDecoder().decode(bytes);
+      out.appendChild(pre);
+    }else if(type.startsWith('image')){
+      const img=document.createElement('img');img.src=url;img.alt=name;out.appendChild(img);
+    }else if(type.startsWith('video')){
+      const vid=document.createElement('video');vid.src=url;vid.controls=true;out.appendChild(vid);
+    }
+    const linkP=document.createElement('p'),a=document.createElement('a');
+    a.style.color='#6f6';a.href=url;a.download=name;a.textContent='Save file';
+    linkP.appendChild(a);out.appendChild(linkP);
+    $('rinfo').textContent='Transfer complete';
+  }catch(e){
+    $('rinfo').textContent='Transfer failed: corrupted payload ('+e.message+')';
+  }
 }
 function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}}
   c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
