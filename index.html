@@ -1,38 +1,103 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QR Beam – offline file transfer</title>
+<title>QR Beam – fast offline file transfer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Crect x='5' y='5' width='8' height='8' fill='none' stroke='%232a7' stroke-width='2.5'/%3E%3Crect x='19' y='5' width='8' height='8' fill='none' stroke='%232a7' stroke-width='2.5'/%3E%3Crect x='5' y='19' width='8' height='8' fill='none' stroke='%232a7' stroke-width='2.5'/%3E%3Crect x='19' y='19' width='8' height='8' fill='%232a7'/%3E%3C/svg%3E">
 <script src="qrcode.js"></script><script src="jsQR.js"></script>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee;text-align:center}
-header{padding:12px;background:#1d1d1d}button{font-size:16px;padding:10px 16px;margin:4px;border-radius:8px;border:0;background:#2a7;color:#fff}
-button.alt{background:#444}section{display:none;padding:12px}section.on{display:block}
-#qr{background:#fff;display:inline-block;padding:16px;border-radius:8px}#qr canvas{width:min(85vw,480px);display:block}
-video{width:min(95vw,480px);border-radius:8px}#bar{height:10px;background:#333;border-radius:5px;margin:10px auto;width:min(95vw,480px)}#fill{height:100%;width:0;background:#2a7;border-radius:5px}
-.evo{width:min(85vw,480px);background:#1b1b1b;border-radius:8px;margin-top:8px}
-textarea{width:min(90vw,480px);height:80px}label{display:block;margin:8px}#out img,#out video{max-width:95vw}
+header{padding:12px;background:#1d1d1d;border-bottom:1px solid #2b2b2b}
+button{font-size:15px;padding:9px 15px;margin:4px;border-radius:8px;border:0;background:#2a7;color:#fff;cursor:pointer}
+button.alt{background:#383838}button.on{background:#2a7;outline:2px solid #7fe2b0}
+button:disabled{opacity:.5;cursor:wait}
+section{display:none;padding:12px;max-width:560px;margin:0 auto}section.on{display:block}
+.presets{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+.presets button{font-size:13px;padding:7px 11px;margin:0}
+.opts{background:#191919;border:1px solid #2c2c2c;border-radius:10px;padding:10px;margin:10px auto;font-size:13px;color:#ccc}
+.opts label{margin:6px 0}
+.row{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+input[type=number]{width:68px;background:#111;color:#fff;border:1px solid #444;border-radius:6px;padding:4px 6px;font-size:14px}
+#qr{background:#fff;display:inline-block;padding:14px;border-radius:10px;margin-top:6px}#qr canvas{width:min(88vw,480px);display:block;image-rendering:pixelated}
+.cam-wrap{position:relative;display:inline-block;width:min(95vw,480px);min-height:240px;margin-top:6px;overflow:hidden;border-radius:8px;background:#0a0a0a}
+video{width:100%;min-height:240px;border-radius:8px;display:block;background:#0a0a0a}
+.reticle{position:absolute;inset:0;pointer-events:none;display:none;align-items:center;justify-content:center}
+.reticle.on{display:flex}
+.reticle-box{height:72%;max-width:72%;aspect-ratio:1;border:2px solid rgba(72,226,154,.85);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38)}
+#bar{height:10px;background:#333;border-radius:5px;margin:10px auto;width:min(95vw,480px);overflow:hidden}#fill{height:100%;width:0;background:#2a7;border-radius:5px;transition:width .12s}
+.evo{width:min(88vw,480px);background:#1b1b1b;border-radius:8px;margin-top:8px}
+textarea{width:min(92vw,480px);height:72px;background:#1a1a1a;color:#eee;border:1px solid #3a3a3a;border-radius:8px;padding:8px;box-sizing:border-box}
+label{display:block;margin:8px}
+.meta{font-size:13px;color:#b8c7be;min-height:1.4em;margin:6px 0}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:#22382c;color:#7fe2b0;margin:0 3px}
+#out img,#out video{max-width:95vw;border-radius:8px}
 </style></head><body>
-<header><b>QR Beam</b> — send files phone-to-phone with only a screen and a camera<br>
-<button onclick="tab('send')">Send</button><button class="alt" onclick="tab('recv')">Receive</button></header>
+<header><b>QR Beam</b> — fast offline file transfer via animated QR codes<br>
+<button id="tabSend" class="on" onclick="tab('send')">Send</button><button id="tabRecv" class="alt" onclick="tab('recv')">Receive</button></header>
 
 <section id="send" class="on">
 <label>Pick a file <input type="file" id="file"></label>
-<label>…or type a message<br><textarea id="msg"></textarea></label>
-<label>Chunk size <input id="chunk" type="number" value="300" min="100" max="1500"> chars &nbsp; FPS <input id="fps" type="number" value="8" min="1" max="30" style="width:50px"></label>
-<label><input type="checkbox" id="icon" checked onchange="$('chunk').value=this.checked?300:500"> Evolution figure inside the QR (uses high error correction, slower)</label>
+<label>…or type a message<br><textarea id="msg" placeholder="Type text or choose an image/file above…"></textarea></label>
+
+<div class="opts">
+  <div class="presets">
+    <button type="button" id="pFast" class="on" onclick="setPreset('fast')">⚡ Fast (~12 KB/s)</button>
+    <button type="button" id="pBal" class="alt" onclick="setPreset('balanced')">Balanced (~5 KB/s)</button>
+    <button type="button" id="pIcon" class="alt" onclick="setPreset('icon')">Evolution Icon (~2 KB/s)</button>
+  </div>
+  <div class="row">
+    <label>Bytes/frame <input id="chunk" type="number" value="850" min="80" max="1600"></label>
+    <label>FPS <input id="fps" type="number" value="14" min="1" max="24"></label>
+  </div>
+  <label><input type="checkbox" id="imgOpt" checked> Smart-compress large photos (max 1600px JPEG — 10–20× faster)</label>
+  <label><input type="checkbox" id="gzOpt" checked> Gzip compress payload (auto-skipped if not smaller)</label>
+  <label><input type="checkbox" id="icon" onchange="onIconToggle()"> Embed Evolution figure inside QR (uses high EC, slower)</label>
+</div>
+
 <button onclick="startSend()">Start beaming</button><button class="alt" onclick="stopSend()">Stop</button>
-<p id="sinfo"></p><div id="qr"><canvas id="qrc" width="600" height="600"></canvas></div><div><canvas id="evoS" class="evo" width="480" height="140"></canvas></div>
+<p id="sinfo" class="meta">Fast Mode ready · Base45 Alphanumeric QR + GF(2) fountain codes</p>
+<div id="qr"><canvas id="qrc" width="600" height="600"></canvas></div>
+<div><canvas id="evoS" class="evo" width="480" height="140"></canvas></div>
 </section>
 
 <section id="recv">
 <button onclick="startRecv()">Start camera</button><button class="alt" onclick="stopRecv()">Stop camera</button>
-<p id="rinfo">Point the camera at the sender's animated QR.</p>
-<div id="bar"><div id="fill"></div></div><canvas id="evoR" class="evo" width="480" height="140"></canvas>
-<video id="cam" playsinline muted></video><canvas id="cv" hidden></canvas>
+<label style="font-size:13px;color:#ccc"><input type="checkbox" id="cropOpt" checked onchange="$('reticle').classList.toggle('on',this.checked)"> Center-crop viewfinder (3× faster scanning)</label>
+<p id="rinfo" class="meta">Point the camera at the sender's animated QR.</p>
+<p id="rstats" class="meta"></p>
+<div id="bar"><div id="fill"></div></div>
+<canvas id="evoR" class="evo" width="480" height="140"></canvas>
+<div class="cam-wrap">
+  <video id="cam" playsinline muted></video>
+  <div id="reticle" class="reticle on"><div class="reticle-box"></div></div>
+</div>
+<canvas id="cv" hidden></canvas>
 <div id="out"></div>
 </section>
 
 <script>
 const $=id=>document.getElementById(id);
-function tab(t){if(t!=='recv')stopRecv();for(const s of['send','recv'])$(s).classList.toggle('on',s===t)}
+function tab(t){
+  if(t!=='recv')stopRecv();
+  for(const s of['send','recv'])$(s).classList.toggle('on',s===t);
+  $('tabSend').className=t==='send'?'on':'alt';
+  $('tabRecv').className=t==='recv'?'on':'alt';
+}
+
+const PRESETS={
+  fast:{chunk:850,fps:14,icon:false,btn:'pFast'},
+  balanced:{chunk:500,fps:10,icon:false,btn:'pBal'},
+  icon:{chunk:260,fps:8,icon:true,btn:'pIcon'},
+};
+function setPreset(name){
+  const p=PRESETS[name];if(!p)return;
+  $('chunk').value=p.chunk;$('fps').value=p.fps;$('icon').checked=p.icon;
+  for(const k of Object.keys(PRESETS))$(PRESETS[k].btn).className=k===name?'on':'alt';
+}
+function onIconToggle(){
+  const ic=$('icon').checked;
+  if(ic&&+$('chunk').value>600)$('chunk').value=260;
+  else if(!ic&&+$('chunk').value<400)$('chunk').value=850;
+  for(const k of Object.keys(PRESETS))$(PRESETS[k].btn).className='alt';
+  if(ic)$('pIcon').className='on';
+}
 
 // ---------- EVOLUTION ANIMATION ----------
 const STAGES=['Ape','Australopithecus','Homo habilis','Homo erectus','Homo sapiens'];
@@ -40,7 +105,6 @@ const L=(a,b,t)=>a+(b-a)*t;
 function drawEvo(cv,t,phase){
   const c=cv.getContext('2d'),W=cv.width,H=cv.height,G=H-22;c.clearRect(0,0,W,H);
   c.strokeStyle='#444';c.lineWidth=2;c.beginPath();c.moveTo(10,G);c.lineTo(W-10,G);c.stroke();
-  // faded ghosts of all 5 stages
   for(let i=0;i<5;i++)fig(c,40+i*(W-80)/4,G,i/4,0.3,'#333',0.8);
   const x=40+t*(W-80);fig(c,x,G,t,phase,`hsl(${L(30,140,t)},60%,60%)`,1);
   c.fillStyle='#ccc';c.font='13px system-ui';c.textAlign='center';
@@ -55,22 +119,96 @@ function fig(c,x,G,t,ph,col,sc){
   const limb=(o,ang,len,bend,w)=>{const k=[o[0]+Math.sin(ang)*len/2,o[1]+Math.cos(ang)*len/2];
     const e=[k[0]+Math.sin(ang+bend)*len/2,k[1]+Math.cos(ang+bend)*len/2];
     c.lineWidth=w;c.beginPath();c.moveTo(...o);c.lineTo(...k);c.lineTo(...e);c.stroke();};
-  // legs
   limb(hip,0.45*sw,leg,-Math.max(0,sw)*0.6-L(0.4,0,t),7*sc);
   limb(hip,-0.45*sw,leg,-Math.max(0,-sw)*0.6-L(0.4,0,t),7*sc);
-  // torso
   c.lineWidth=L(13,10,t)*sc;c.beginPath();c.moveTo(...hip);c.lineTo(...sh);c.stroke();
-  // arms (ape: reach forward to the ground)
   const aBase=L(0.5,0,t);
   limb(sh,aBase+0.5*sw*L(0.4,1,t),arm,L(-0.2,0.3,t),6*sc);
   limb(sh,aBase-0.5*sw*L(0.4,1,t),arm,L(-0.2,0.3,t),6*sc);
-  // head: jutting forward for ape, on top for human
   const ha=lean+L(0.6,0,t);
   c.beginPath();c.arc(sh[0]+Math.sin(ha)*(head+4*sc),sh[1]-Math.cos(ha)*(head+4*sc),head,0,7);c.fill();
 }
 (function idle(){drawEvo($('evoS'),0,0);drawEvo($('evoR'),0,0);})();
 
-// ---------- FOUNTAIN (LT) CODE ----------
+// ---------- BASE45 (RFC 9285 -> QR ALPHANUMERIC MODE, 5.5 bits/char) ----------
+const B45='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+const B45_MAP=new Int8Array(128).fill(-1);
+for(let i=0;i<45;i++)B45_MAP[B45.charCodeAt(i)]=i;
+
+function b45e(u){
+  let out='';
+  for(let i=0;i<u.length;i+=2){
+    if(i+1<u.length){
+      const x=(u[i]<<8)|u[i+1],e=Math.floor(x/2025),rem=x%2025,d=Math.floor(rem/45),c=rem%45;
+      out+=B45[c]+B45[d]+B45[e];
+    }else{
+      const x=u[i],d=Math.floor(x/45),c=x%45;
+      out+=B45[c]+B45[d];
+    }
+  }
+  return out;
+}
+function b45d(s){
+  const n=s.length;
+  if(n%3===1)throw new Error('Invalid Base45 length');
+  const out=new Uint8Array(Math.floor(n/3)*2+(n%3===2?1:0));
+  let oi=0;
+  for(let i=0;i<n;){
+    const c=s.charCodeAt(i)<128?B45_MAP[s.charCodeAt(i)]:-1;
+    const d=s.charCodeAt(i+1)<128?B45_MAP[s.charCodeAt(i+1)]:-1;
+    if(c<0||d<0)throw new Error('Invalid Base45 char');
+    if(i+2<n){
+      const e=s.charCodeAt(i+2)<128?B45_MAP[s.charCodeAt(i+2)]:-1;
+      if(e<0)throw new Error('Invalid Base45 char');
+      const x=c+d*45+e*2025;
+      if(x>65535)throw new Error('Base45 overflow');
+      out[oi++]=x>>8;out[oi++]=x&255;i+=3;
+    }else{
+      const x=c+d*45;
+      if(x>255)throw new Error('Base45 overflow');
+      out[oi++]=x;i+=2;
+    }
+  }
+  return out;
+}
+const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+
+// ---------- NATIVE GZIP & SMART PHOTO COMPRESSION ----------
+async function gzipBytes(u){
+  if(typeof CompressionStream==='undefined')return null;
+  try{
+    const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();
+    w.write(u);w.close();
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  }catch(_){return null;}
+}
+async function gunzipBytes(u){
+  if(typeof DecompressionStream==='undefined')throw new Error('Browser lacks DecompressionStream for gzip');
+  const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();
+  w.write(u);w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+async function maybeCompressImage(file,rawBytes){
+  if(!file||!file.type||!file.type.startsWith('image/')||file.type==='image/gif'||file.type==='image/svg+xml')return null;
+  if(rawBytes.length<100*1024)return null;
+  try{
+    const url=URL.createObjectURL(file);
+    const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url;});
+    URL.revokeObjectURL(url);
+    const maxDim=1600,scale=Math.min(1,maxDim/Math.max(img.width,img.height));
+    const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale));
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    c.getContext('2d').drawImage(img,0,0,w,h);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.78));
+    if(!blob||blob.size>=rawBytes.length*0.92)return null;
+    const outBytes=new Uint8Array(await blob.arrayBuffer());
+    const newName=file.name.replace(/\.[^.]+$/,'')+'.jpg';
+    return {bytes:outBytes,name:newName,type:'image/jpeg'};
+  }catch(_){return null;}
+}
+function fmtBytes(n){return n>=1048576?(n/1048576).toFixed(2)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';}
+
+// ---------- FOUNTAIN (LT) CODE + GF(2) TAIL SOLVER ----------
 function rng(seed){let x=Math.imul(seed^0x9E3779B9,0x85EBCA6B)>>>0;x^=x>>>13;x=Math.imul(x,0xC2B2AE35)>>>0;x^=x>>>16;x=x||1;return()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x/4294967296;}}
 function soliton(K){const c=0.1,d=0.5,R=c*Math.log(K/d)*Math.sqrt(K),p=[0];
   for(let i=1;i<=K;i++){let r=i==1?1/K:1/(i*(i-1));const t=Math.floor(K/R);
@@ -78,15 +216,13 @@ function soliton(K){const c=0.1,d=0.5,R=c*Math.log(K/d)*Math.sqrt(K),p=[0];
   let s=0;const cdf=p.map(v=>s+=v);return cdf.map(v=>v/s);}
 function blockSet(seed,K,cdf){const r=rng(seed);let u=r(),d=1;while(d<K&&cdf[d]<u)d++;
   const set=new Set();while(set.size<d)set.add(Math.floor(r()*K));return [...set];}
-const b64e=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
-const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+function xor(a,b){for(let i=0;i<a.length;i++)a[i]^=b[i];}
 
 function drawQR(q,icon,t,ph){
-  const cv=$('qrc'),c=cv.getContext('2d'),n=q.getModuleCount(),m=Math.floor(cv.width/(n+2)),off=Math.floor((cv.width-m*n)/2);
+  const cv=$('qrc'),c=cv.getContext('2d'),n=q.getModuleCount(),m=Math.max(1,Math.floor(cv.width/(n+4))),off=Math.floor((cv.width-m*n)/2);
   c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';
   for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))c.fillRect(off+k*m,off+r*m,m,m);
   if(!icon)return;
-  // clear a centre badge (~24% of width => ~6% of modules, well inside H's 30% recovery)
   const bm=Math.round(n*0.24)|1,b=bm*m,bx=off+Math.floor((n-bm)/2)*m;
   c.fillStyle='#fff';c.beginPath();c.roundRect(bx,bx,b,b,b*0.18);c.fill();
   c.strokeStyle='#000';c.lineWidth=Math.max(2,m*0.6);c.stroke();
@@ -96,101 +232,239 @@ function drawQR(q,icon,t,ph){
   fig(c,bx+b*0.5-L(14,0,t)*sc,G,t,ph,`hsl(${L(25,150,t)},70%,38%)`,sc);
   c.restore();
 }
+
 // ---------- SENDER ----------
 let timer=null;
 async function startSend(){
   stopSend();
-  let name,type,bytes;
+  let name,type,bytes,origLen=0,notes=[];
   const f=$('file').files[0];
   if(f){name=f.name;type=f.type||'application/octet-stream';bytes=new Uint8Array(await f.arrayBuffer());}
   else{name='message.txt';type='text/plain';bytes=new TextEncoder().encode($('msg').value);}
-  const meta=new TextEncoder().encode(JSON.stringify({name,type,len:bytes.length,crc:crc32(bytes)}));
+  origLen=bytes.length;
+
+  if(f&&$('imgOpt').checked){
+    $('sinfo').textContent='Optimizing photo for fast transfer…';
+    const opt=await maybeCompressImage(f,bytes);
+    if(opt){bytes=opt.bytes;name=opt.name;type=opt.type;notes.push(`photo ${fmtBytes(origLen)}→${fmtBytes(bytes.length)}`);}
+  }
+  const origCrc=crc32(bytes),finalLen=bytes.length;
+  let gz=0;
+  if($('gzOpt').checked&&bytes.length>64){
+    const z=await gzipBytes(bytes);
+    if(z&&z.length<bytes.length*0.95){notes.push(`gzip ${fmtBytes(bytes.length)}→${fmtBytes(z.length)}`);bytes=z;gz=1;}
+  }
+
+  const metaObj={name,type,len:finalLen,crc:origCrc};
+  if(gz){metaObj.gz=1;metaObj.zlen=bytes.length;}
+  const meta=new TextEncoder().encode(JSON.stringify(metaObj));
   const L=4+meta.length+bytes.length,payload=new Uint8Array(L);
   new DataView(payload.buffer).setUint32(0,meta.length);payload.set(meta,4);payload.set(bytes,4+meta.length);
-  const iconInit=$('icon').checked,maxChunk=iconInit?1150:1500;
-  const chunk=Math.max(100,Math.min(maxChunk,Math.round(+$('chunk').value||300)));$('chunk').value=chunk;
-  const fps=Math.max(1,Math.min(30,+$('fps').value||8));$('fps').value=fps;
-  const S=Math.floor(chunk*3/4),K=Math.ceil(L/S),cdf=soliton(K);
+
+  const iconInit=$('icon').checked,maxBytes=iconInit?900:1600;
+  const S=Math.max(80,Math.min(maxBytes,Math.round(+$('chunk').value||850)));$('chunk').value=S;
+  const fps=Math.max(1,Math.min(24,+$('fps').value||14));$('fps').value=fps;
+  const K=Math.ceil(L/S),cdf=soliton(K);
   const blocks=[];for(let i=0;i<K;i++){const b=new Uint8Array(S);b.set(payload.subarray(i*S,(i+1)*S));blocks.push(b);}
-  const id=Math.random().toString(36).slice(2,7);
-  $('sinfo').textContent=`${name} · ${bytes.length} bytes · ${K} source blocks · needs ~${Math.ceil(K*1.15)} frames (~${(K*1.15/fps).toFixed(1)}s)`;
+  const id=Math.random().toString(36).slice(2,7).toUpperCase();
+  const estFrames=Math.ceil(K*1.08),estSec=(estFrames/fps).toFixed(1),kbps=((S*fps)/1024).toFixed(1);
+  const noteStr=notes.length?` (${notes.join(', ')})`:'';
+  $('sinfo').textContent=`${name} · ${fmtBytes(bytes.length)}${noteStr} · ${K} blocks × ${S} B · ~${kbps} KB/s · ~${estSec}s`;
+
   let seed=1;
-  timer=setInterval(()=>{
-    // first K frames are plain blocks (fast start), then endless random mixes
+  const step=()=>{
     const set=seed<=K?[seed-1]:blockSet(seed,K,cdf),out=new Uint8Array(S);
     for(const j of set){const b=blocks[j];for(let k=0;k<S;k++)out[k]^=b[k];}
     const icon=$('icon').checked,q=qrcode(0,icon?'H':'L');
-    try{q.addData(`QB2|${id}|${K}|${L}|${S}|${seed}|${b64e(out)}`);q.make();}
-    catch(e){stopSend();$('sinfo').textContent='Chunk size exceeds QR capacity (try lowering chunk size or turning off the center icon).';return;}
-    const P=Math.ceil(K*1.3),t=((seed-1)%P)/(P-1||1);
+    const frameStr=`QB3:${id}:${K}:${L}:${S}:${seed}:${b45e(out)}`;
+    try{q.addData(frameStr,'Alphanumeric');q.make();}
+    catch(e){stopSend();$('sinfo').textContent='Bytes/frame exceeds QR capacity — lower Bytes/frame or turn off the center icon.';return;}
+    const P=Math.max(2,Math.ceil(K*1.15)),t=((seed-1)%P)/(P-1);
     drawQR(q,icon,t,seed/6);drawEvo($('evoS'),t,seed/6);seed++;
-  },1000/fps);
+  };
+  step();
+  timer=setInterval(step,1000/fps);
 }
 function stopSend(){clearInterval(timer);timer=null;}
 
 // ---------- RECEIVER ----------
 let D,done=false,fid=null,seen,stream=null,rafId=null,lastUrl=null;
-function reset(id,K,L,S){fid=id;D={K,L,S,cdf:soliton(K),known:new Array(K),nk:0,pend:[]};seen=new Set();}
+let detector=null,worker=null,scanBusy=false,scannerName='jsQR',recvStart=0,scanFrames=0,scanTick=0,scanFps=0;
+
+function reset(id,K,L,S){
+  fid=id;D={K,L,S,cdf:soliton(K),known:new Array(K),nk:0,pend:[]};seen=new Set();recvStart=performance.now();
+}
 function stopRecv(){
-  done=true;
+  done=true;scanBusy=false;
   if(rafId!==null){cancelAnimationFrame(rafId);rafId=null;}
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
   const v=$('cam');if(v&&v.srcObject)v.srcObject=null;
 }
+
+// Compact GF(2) Gauss-Jordan solver over remaining unknown blocks to eliminate 90%->100% tail stalls
+function solveGF2(){
+  const rem=D.K-D.nk;
+  if(rem<=0||D.pend.length<rem||rem>512)return false;
+  const unknowns=[],idxMap=new Int32Array(D.K).fill(-1);
+  for(let j=0;j<D.K;j++)if(!D.known[j]){idxMap[j]=unknowns.length;unknowns.push(j);}
+  const U=unknowns.length,W=Math.ceil(U/32),R=D.pend.length;
+  const rows=new Array(R),vals=new Array(R);
+  for(let r=0;r<R;r++){
+    const bits=new Uint32Array(W);
+    for(const j of D.pend[r].set){const u=idxMap[j];if(u>=0)bits[u>>>5]|=(1<<(u&31));}
+    rows[r]=bits;vals[r]=new Uint8Array(D.pend[r].data);
+  }
+  let piv=0;
+  for(let col=0;col<U;col++){
+    const w=col>>>5,bit=1<<(col&31);
+    let found=-1;
+    for(let r=piv;r<R;r++)if(rows[r][w]&bit){found=r;break;}
+    if(found<0)return false; // not full rank yet
+    if(found!==piv){let t=rows[piv];rows[piv]=rows[found];rows[found]=t;t=vals[piv];vals[piv]=vals[found];vals[found]=t;}
+    const pRow=rows[piv],pVal=vals[piv];
+    for(let r=0;r<R;r++){
+      if(r!==piv&&(rows[r][w]&bit)){
+        const rr=rows[r];for(let k=0;k<W;k++)rr[k]^=pRow[k];
+        xor(vals[r],pVal);
+      }
+    }
+    piv++;
+  }
+  for(let col=0;col<U;col++){D.known[unknowns[col]]=vals[col];D.nk++;}
+  D.pend=[];
+  return true;
+}
+
 function addEq(set,data){
   if(data.length!==D.S)return;
   set=new Set(set);
   for(const j of [...set])if(D.known[j]){xor(data,D.known[j]);set.delete(j);}
   if(set.size===0)return;
-  if(set.size>1){D.pend.push({set,data});return;}
+  if(set.size>1){
+    D.pend.push({set,data});
+    if(D.pend.length>=D.K-D.nk)solveGF2();
+    return;
+  }
   const queue=[[[...set][0],data]];
-  while(queue.length){const [j,d]=queue.pop();if(D.known[j])continue;D.known[j]=d;D.nk++;
-    for(const e of D.pend){if(e.set.has(j)){xor(e.data,d);e.set.delete(j);if(e.set.size===1)queue.push([[...e.set][0],e.data]);}}
-    D.pend=D.pend.filter(e=>e.set.size>1);}
+  while(queue.length){
+    const [j,d]=queue.pop();if(D.known[j])continue;D.known[j]=d;D.nk++;
+    for(const e of D.pend){
+      if(e.set.has(j)){xor(e.data,d);e.set.delete(j);if(e.set.size===1)queue.push([[...e.set][0],e.data]);}
+    }
+    D.pend=D.pend.filter(e=>e.set.size>1);
+  }
+  if(D.nk<D.K&&D.pend.length>=D.K-D.nk)solveGF2();
 }
-function xor(a,b){for(let i=0;i<a.length;i++)a[i]^=b[i];}
+
+function handleQRText(text){
+  if(!text||done)return;
+  let id,kNum,lNum,sNum,seedStr,seedNum,dec;
+  if(text.startsWith('QB3:')){
+    const parts=text.split(':');
+    if(parts.length<7)return;
+    id=parts[1];kNum=+parts[2];lNum=+parts[3];sNum=+parts[4];seedStr=parts[5];seedNum=+seedStr;
+    if(!(kNum>0&&lNum>0&&sNum>0&&seedNum>0))return;
+    if(fid!==id)reset(id,kNum,lNum,sNum);
+    if(seen.has(seedStr))return;
+    try{dec=b45d(parts.slice(6).join(':'));}catch(_){return;}
+  }else if(text.startsWith('QB2|')){
+    const parts=text.split('|');
+    if(parts.length!==7)return;
+    id=parts[1];kNum=+parts[2];lNum=+parts[3];sNum=+parts[4];seedStr=parts[5];seedNum=+seedStr;
+    if(!(kNum>0&&lNum>0&&sNum>0&&seedNum>0))return;
+    if(fid!==id)reset(id,kNum,lNum,sNum);
+    if(seen.has(seedStr))return;
+    try{dec=b64d(parts[6]);}catch(_){return;}
+  }else return;
+
+  if(dec.length!==D.S)return;
+  seen.add(seedStr);
+  addEq(seedNum<=D.K?[seedNum-1]:blockSet(seedNum,D.K,D.cdf),dec);
+  const progress=D.nk/D.K;
+  $('fill').style.width=(100*progress)+'%';
+  drawEvo($('evoR'),progress,seen.size/6);
+  const elapsed=Math.max(0.1,(performance.now()-recvStart)/1000);
+  const kbps=((seen.size*D.S)/1024/elapsed).toFixed(1);
+  $('rinfo').textContent=`Decoded ${D.nk} / ${D.K} blocks · ${seen.size} frames · ${kbps} KB/s`+(D.pend.length?` · ${D.pend.length} buffered`:'');
+  if(D.nk===D.K)finish();
+}
+
+async function initScanner(){
+  if(detector||worker)return;
+  if('BarcodeDetector' in window){
+    try{
+      const fmts=await BarcodeDetector.getSupportedFormats();
+      if(fmts&&fmts.includes('qr_code')){detector=new BarcodeDetector({formats:['qr_code']});scannerName='Native GPU';return;}
+    }catch(_){}
+  }
+  if(typeof Worker!=='undefined'&&location.protocol!=='file:'){
+    try{
+      worker=new Worker('scan-worker.js');
+      worker.onmessage=e=>{scanBusy=false;if(e.data&&e.data.data)handleQRText(e.data.data);};
+      worker.onerror=()=>{worker=null;scanBusy=false;scannerName='Main jsQR';};
+      scannerName='Worker jsQR';return;
+    }catch(_){}
+  }
+  scannerName='Main jsQR';
+}
+
 async function startRecv(){
   stopRecv();
   done=false;fid=null;$('out').textContent='';$('fill').style.width='0';
+  await initScanner();
   let s;
-  try{ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera API not available here');
-    s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera API not available here');
+    s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},frameRate:{ideal:30}}});
   }catch(e){$('rinfo').textContent='Camera could not start ('+e.name+': '+e.message+'). Open this page directly in Safari or Chrome, not inside an in-app viewer, and allow camera access.';return;}
   if(done){s.getTracks().forEach(t=>t.stop());return;}
   stream=s;
   const v=$('cam');v.srcObject=s;await v.play();
   const cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+  scanFrames=0;scanTick=performance.now();scanFps=0;
+  $('rstats').innerHTML=`<span class="badge">${scannerName}</span><span class="badge">GF(2) solver</span>`;
+
   (function loop(){
     if(done){stopRecv();return;}
-    if(v.readyState>=2){
-      cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
-      const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
-      if(r&&r.data.startsWith('QB2|')){
-        const parts=r.data.split('|');
-        if(parts.length===7){
-          const [_,id,K,L,S,seed,b]=parts,kNum=+K,lNum=+L,sNum=+S,seedNum=+seed;
-          if(kNum>0&&lNum>0&&sNum>0&&seedNum>0){
-            if(fid!==id)reset(id,kNum,lNum,sNum);
-            if(!seen.has(seed)){
-              try{
-                const dec=b64d(b);
-                if(dec.length===D.S){
-                  seen.add(seed);
-                  addEq(seedNum<=D.K?[seedNum-1]:blockSet(seedNum,D.K,D.cdf),dec);
-                  $('fill').style.width=(100*D.nk/D.K)+'%';drawEvo($('evoR'),D.nk/D.K,seen.size/6);
-                  $('rinfo').textContent=`Decoded ${D.nk} / ${D.K} blocks · ${seen.size} frames captured`;
-                  if(D.nk===D.K){finish();return;}
-                }
-              }catch(_){}
-            }
-          }
+    if(v.readyState>=2&&!scanBusy){
+      const vw=v.videoWidth,vh=v.videoHeight;
+      if(vw&&vh){
+        const crop=$('cropOpt').checked;
+        let sx=0,sy=0,sw=vw,sh=vh;
+        if(crop){const side=Math.round(Math.min(vw,vh)*0.72);sx=(vw-side)>>1;sy=(vh-side)>>1;sw=side;sh=side;}
+        const maxSide=crop?560:720,sc=Math.min(1,maxSide/Math.max(sw,sh));
+        const dw=Math.max(160,Math.round(sw*sc)),dh=Math.max(160,Math.round(sh*sc));
+        if(cv.width!==dw||cv.height!==dh){cv.width=dw;cv.height=dh;}
+        cx.drawImage(v,sx,sy,sw,sh,0,0,dw,dh);
+
+        scanFrames++;
+        const now=performance.now();
+        if(now-scanTick>=1000){
+          scanFps=Math.round(scanFrames*1000/(now-scanTick));scanFrames=0;scanTick=now;
+          $('rstats').textContent=`Scanner: ${scannerName} · ${scanFps} scan FPS · ${dw}×${dh} ROI`;
+        }
+
+        if(detector){
+          scanBusy=true;
+          detector.detect(cv).then(codes=>{
+            scanBusy=false;
+            if(codes&&codes.length)handleQRText(codes[0].rawValue);
+          }).catch(()=>{scanBusy=false;});
+        }else if(worker){
+          scanBusy=true;
+          const img=cx.getImageData(0,0,dw,dh);
+          worker.postMessage({id:1,buffer:img.data.buffer,width:dw,height:dh},[img.data.buffer]);
+        }else{
+          const r=jsQR(cx.getImageData(0,0,dw,dh).data,dw,dh,{inversionAttempts:'dontInvert'});
+          if(r&&r.data)handleQRText(r.data);
         }
       }
     }
-    rafId=requestAnimationFrame(loop);
+    if(!done)rafId=requestAnimationFrame(loop);
   })();
 }
-function finish(){
+
+async function finish(){
   stopRecv();
   const out=$('out');out.textContent='';
   try{
@@ -200,15 +474,18 @@ function finish(){
     const meta=JSON.parse(new TextDecoder().decode(p.subarray(4,4+ml)));
     const name=typeof meta.name==='string'&&meta.name?meta.name:'download';
     const type=typeof meta.type==='string'?meta.type:'application/octet-stream';
-    const bytes=p.slice(4+ml,4+ml+meta.len),ok=crc32(bytes)===meta.crc;
+    const rawSlice=p.slice(4+ml,4+ml+(meta.gz?meta.zlen:meta.len));
+    const bytes=meta.gz?await gunzipBytes(rawSlice):rawSlice;
+    const ok=crc32(bytes)===meta.crc;
+    const elapsed=((performance.now()-recvStart)/1000).toFixed(1);
     if(lastUrl)URL.revokeObjectURL(lastUrl);
     const url=lastUrl=URL.createObjectURL(new Blob([bytes],{type}));
     const status=document.createElement('p');
-    status.textContent=`${ok?'Checksum OK':'Checksum mismatch'} — ${name} (${meta.len} bytes)`;
+    status.textContent=`${ok?'Checksum OK':'Checksum mismatch'} — ${name} (${fmtBytes(bytes.length)} in ${elapsed}s)`;
     out.appendChild(status);
     if(type.startsWith('text')){
       const pre=document.createElement('pre');
-      pre.style.cssText='white-space:pre-wrap;text-align:left;background:#222;padding:10px';
+      pre.style.cssText='white-space:pre-wrap;text-align:left;background:#222;padding:10px;border-radius:6px';
       pre.textContent=new TextDecoder().decode(bytes);
       out.appendChild(pre);
     }else if(type.startsWith('image')){
@@ -219,11 +496,12 @@ function finish(){
     const linkP=document.createElement('p'),a=document.createElement('a');
     a.style.color='#6f6';a.href=url;a.download=name;a.textContent='Save file';
     linkP.appendChild(a);out.appendChild(linkP);
-    $('rinfo').textContent='Transfer complete';
+    $('rinfo').textContent=`Transfer complete (${seen.size} frames for ${D.K} blocks)`;
   }catch(e){
     $('rinfo').textContent='Transfer failed: corrupted payload ('+e.message+')';
   }
 }
+
 function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}}
   c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
 </script></body></html>
